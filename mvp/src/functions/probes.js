@@ -68,8 +68,15 @@ async function probeAccount(account, container, write) {
   return out;
 }
 
+// The probe's own status says how it failed, so a browser or curl shows it at once:
+// 504 the network refused, 403 the identity lacks the right, 502 anything else.
+const STATUS_BY_REFUSAL = { reseau: 504, droit: 403, autre: 502, jeton: 502 };
+
 function reply(body) {
-  return { status: body.etat === 'non-configure' ? 503 : 200, jsonBody: body };
+  if (body.etat === 'non-configure') return { status: 503, jsonBody: body };
+  const refusals = [body, body.conteneurs, body.lecture, body.ecriture].filter((p) => p && p.etat === 'refuse');
+  const worst = ['reseau', 'droit', 'jeton', 'autre'].find((r) => refusals.some((p) => p.refus === r));
+  return { status: worst ? STATUS_BY_REFUSAL[worst] : (body.statut || 200), jsonBody: body };
 }
 
 app.http('probeProd', {
@@ -99,7 +106,13 @@ app.http('probeTransfer', {
       return reply({ etat: 'refuse', refus: 'jeton', detail: String(err.message || err).slice(0, 300) });
     }
     try {
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token.token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      // Asks for one batch of test flights: the transfer Function answers 202 once it is copied.
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ limit: 5 }),
+        signal: AbortSignal.timeout(TIMEOUT_MS * 3),
+      });
       const text = (await res.text()).slice(0, 500);
       if (res.ok) return reply({ etat: 'ok', statut: res.status, reponse: text });
       const refus = res.status === 401 || res.status === 403 ? 'droit' : 'autre';

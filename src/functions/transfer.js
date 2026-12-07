@@ -60,6 +60,7 @@ app.http('transfer', {
         failed.push({ name: blob.name, code: err.code || err.details?.errorCode || String(err.statusCode || '') });
       }
     }
-    return { status: failed.length && !copied.length ? 502 : 200, jsonBody: { ok: failed.length === 0, copied, failed } };
+    // 202: the batch was accepted and its copies are in the target container.
+    return { status: failed.length && !copied.length ? 502 : 202, jsonBody: { ok: failed.length === 0, copied, failed } };
   },
 });
