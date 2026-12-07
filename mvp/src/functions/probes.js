@@ -32,7 +32,10 @@ function withTimeout() {
 
 async function probeAccount(account, container, write) {
   if (!account) return { etat: 'non-configure', detail: 'Compte non renseigné dans les réglages de la Function.' };
-  const service = new BlobServiceClient(`https://${account}.blob.core.windows.net`, credential());
+  // No keep-alive: an NSG only filters NEW flows, so a pooled connection would keep answering
+  // after the player closed the path, and the probe would contradict the lesson.
+  const service = new BlobServiceClient(`https://${account}.blob.core.windows.net`, credential(),
+    { keepAliveOptions: { enable: false } });
   const out = { compte: account };
   try {
     const names = [];
